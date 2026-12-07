@@ -286,5 +286,49 @@ refresh();
 .plab{fill:var(--map-label);font-weight:600;paint-order:stroke fill;stroke:var(--map-sea);stroke-width:2px;stroke-linejoin:round}
 </style>
 
+
+<style id="references-style">
+.cite{display:inline;border:0;background:none;padding:0 0 0 3px;margin:0;font:inherit;font-size:.78em;color:var(--accent);cursor:pointer;vertical-align:super;line-height:0;white-space:nowrap}
+.cite:hover,.cite:focus-visible{text-decoration:underline;outline:none}
+#cite-pop{position:absolute;z-index:50;max-width:460px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(16,24,40,.18);padding:12px 14px;font-size:13px;line-height:1.5;display:none}
+#cite-pop .cq{margin:0 0 8px;font-style:italic}
+#cite-pop .cs{display:block;font-style:normal;font-size:12px;color:var(--muted);margin-top:2px}
+#cite-pop .cx{float:right;border:0;background:none;font-size:16px;line-height:1;color:var(--muted);cursor:pointer;margin:-4px -6px 0 8px}
+.case-references{margin-top:22px;border-top:1px solid var(--line);padding-top:14px}
+.case-references h3{font-size:16px;margin:0 0 8px}
+.case-references ol{margin:0;padding-left:26px;font-size:13px;line-height:1.55}
+.case-references li{margin-bottom:6px}
+.case-references p{font-size:12px;color:var(--muted);margin:8px 0 0}
+</style>
+<script>
+/* Article-style citations: numbered markers [n, p. x] with the report quotation on click, and a References list per case. */
+let citeStore=[];
+function refOrder(e){const ids=Object.keys(e.docs||{});const add=c=>{if(c&&c.doc&&!ids.includes(c.doc))ids.push(c.doc)};['ini_citas','previa_citas','res_citas','recom_citas'].forEach(k=>(e[k]||[]).forEach(add));e.momentos.forEach(m=>[...(m.citas||[]),...(m.citas_j2||[])].forEach(add));return ids}
+function citeMark(e,list){list=(list||[]).filter(c=>c&&c.frase);if(!list.length)return '';const order=refOrder(e),groups=new Map();list.forEach(c=>{const n=order.indexOf(c.doc)+1;const key=n>0?n:'?';if(!groups.has(key))groups.set(key,[]);const g=groups.get(key);const p=(c.pag||'').replace(/^pp?\.\s*/,'');if(p&&!g.includes(p))g.push(p)});const label=[...groups].map(([n,pages])=>{if(!pages.length)return String(n);pages.sort((a,b)=>(parseFloat(a)||0)-(parseFloat(b)||0));const shown=pages.slice(0,3).join(', ')+(pages.length>3?', …':'');return `${n}, ${pages.length>1?'pp.':'p.'} ${shown}`}).join('; ');const k=citeStore.push({e:e.id,list})-1;return `<button type="button" class="cite" data-cite="${k}" aria-label="Show source quotation">[${esc(label)}]</button>`}
+function rowCites(m){return [...(m.citas||[]),...(m.citas_j2||[])]}
+function stageCites(e,rowIds){const seen=new Set(),out=[];e.momentos.filter(m=>rowIds.includes(m.id)).forEach(m=>rowCites(m).forEach(c=>{const k=c.doc+'|'+c.pag+'|'+c.frase;if(!seen.has(k)){seen.add(k);out.push(c)}}));return out}
+function shortRef(d,id){const r=(d&&d.ref)||id||'Source';const m=r.match(/^(.*?\(\d{4}[a-z]?\))/);return m?m[1]:r.slice(0,80)}
+function referencesHtml(e){const order=refOrder(e);if(!order.length)return '';return `<section class="case-references" aria-label="References"><h3>References</h3><ol>${order.map(id=>`<li>${esc((e.docs[id]||{}).ref||id)}</li>`).join('')}</ol><p>Bracketed markers in the text give the reference number and the report page; select a marker to read the quoted passage.</p></section>`}
+function citePopShow(btn){const item=citeStore[Number(btn.dataset.cite)];if(!item)return;const e=EV.find(x=>x.id===item.e),order=refOrder(e);let pop=document.getElementById('cite-pop');if(!pop){pop=document.createElement('div');pop.id='cite-pop';pop.setAttribute('role','dialog');document.body.appendChild(pop)}const shown=item.list.slice(0,6);pop.innerHTML=`<button class="cx" aria-label="Close">×</button>`+shown.map(c=>{const n=order.indexOf(c.doc)+1;return `<p class="cq">“${esc(c.frase)}”<span class="cs">[${n>0?n:'?'}] ${esc(shortRef(e.docs[c.doc],c.doc))}${c.pag?', '+esc(c.pag):''}</span></p>`}).join('')+(item.list.length>6?`<p class="cs">${item.list.length-6} further passages in the full technical record.</p>`:'');pop.style.display='block';const r=btn.getBoundingClientRect(),w=Math.min(460,window.innerWidth-24);pop.style.maxWidth=w+'px';let left=window.scrollX+r.left-20;left=Math.max(window.scrollX+12,Math.min(left,window.scrollX+window.innerWidth-w-12));pop.style.left=left+'px';pop.style.top=(window.scrollY+r.bottom+8)+'px';pop.querySelector('.cx').onclick=()=>{pop.style.display='none';btn.focus()}}
+document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('.cite');const pop=document.getElementById('cite-pop');if(b){ev.preventDefault();ev.stopPropagation();citePopShow(b);return}if(pop&&!ev.target.closest('#cite-pop'))pop.style.display='none'},true);
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape'){const pop=document.getElementById('cite-pop');if(pop)pop.style.display='none'}});
+function injectRowMarks(html,e,rows,prefixFor){let out=html,from=0;rows.forEach(m=>{const mark=citeMark(e,rowCites(m));if(!mark)return;const pre=prefixFor(m),i=out.indexOf(pre,from);if(i<0)return;const j=out.indexOf('</b>',i+pre.length-4);if(j<0)return;out=out.slice(0,j)+mark+out.slice(j);from=j+mark.length});return out}
+/* Cases with editorial groups */
+const refsBaseAllCase=allCaseHtml;
+allCaseHtml=function(e){citeStore=[];const d=CASE_NARRATIVES[e.id];let h=refsBaseAllCase(e);const sum='<p class="case-summary">'+esc(d.summary)+'</p>';h=h.replace(sum,'<p class="case-summary">'+esc(d.summary)+citeMark(e,[...(e.ini_citas||[]),...(e.res_citas||[])])+'</p>');const k=h.lastIndexOf('</article>');return k<0?h+referencesHtml(e):h.slice(0,k)+referencesHtml(e)+h.slice(k)};
+const refsBaseStage=caseStageHtml;
+caseStageHtml=function(e){const st=CASE_NARRATIVES[e.id].stages[caseState(e).step];let h=refsBaseStage(e);const p='<p class="stage-copy">'+esc(st.text)+'</p>';return h.replace(p,'<p class="stage-copy">'+esc(st.text)+citeMark(e,stageCites(e,st.rows))+'</p>')};
+const refsBaseRecord=recordPanel;
+recordPanel=function(e){return injectRowMarks(refsBaseRecord(e),e,currentRows(e),m=>'<tr data-record="'+esc(e.id+':'+m.id)+'"><td><b>')};
+/* Continental Europe 2021 (curated view) */
+const refsBaseProtection=protectionTable;
+protectionTable=function(e){const ids=stageProtection[storyStep],rows=e.momentos.filter(m=>showAllProtection||ids.includes(m.id));return injectRowMarks(refsBaseProtection(e),e,rows,m=>'<tr><td><b>'+esc(momentName(m))+'</b>')};
+const refsBaseDetail=detailHtml;
+detailHtml=function(e){const h=refsBaseDetail(e);if(e.id==='C20'&&!storyTechnical){citeStore=[];return h+referencesHtml(e)}return h};
+const refsBaseStory=renderStoryStage;
+renderStoryStage=function(e){refsBaseStory(e);const s=storySteps[storyStep],p=document.querySelector('#story-stage h3 + p');if(p&&s&&s.rows&&s.rows.length&&!p.querySelector('.cite'))p.insertAdjacentHTML('beforeend',citeMark(e,stageCites(e,s.rows)))};
+refresh();
+</script>
+
 </body>
 </html>
